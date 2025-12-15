@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>ColabNet</title>
+
+<style>
+body{
+  font-family:Arial, sans-serif;
+  background:#0f172a;
+  color:#fff;
+  margin:0;
+}
+.topbar{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  padding:12px 20px;
+  background:#020617;
+}
+.brand{display:flex;gap:10px;align-items:center}
+.logo{
+  width:40px;height:40px;
+  border-radius:50%;
+  background:#2563eb;
+  display:flex;align-items:center;justify-content:center;
+  font-weight:bold;
+}
+.nav-btn{
+  background:none;border:none;color:#94a3b8;
+  margin:0 6px;font-size:15px;cursor:pointer;
+}
+.nav-btn.active{color:#38bdf8;font-weight:bold}
+.screen{display:none;padding:20px}
+.card{
+  background:#020617;
+  padding:16px;
+  border-radius:12px;
+  max-width:600px;
+  margin:auto;
+}
+input,textarea{
+  width:100%;
+  padding:10px;
+  margin-top:6px;
+  border-radius:8px;
+  border:none;
+  background:#020617;
+  color:white;
+  border:1px solid #1e293b;
+}
+textarea{resize:none}
+.btn{
+  background:#2563eb;
+  border:none;
+  padding:10px 16px;
+  border-radius:8px;
+  color:white;
+  cursor:pointer;
+}
+.link{
+  background:none;border:none;color:#38bdf8;cursor:pointer
+}
+.post{
+  border-top:1px solid #1e293b;
+  padding-top:10px;
+  margin-top:10px;
+}
+.post img{
+  width:100%;
+  border-radius:10px;
+  margin-top:8px;
+}
+.muted{color:#94a3b8;font-size:13px}
+footer{text-align:center;margin-top:20px;color:#64748b}
+</style>
+</head>
+
+<body>
+
+<!-- TOPBAR -->
+<template id="topbar-tpl">
+  <div class="topbar">
+    <div class="brand">
+      <div class="logo">CN</div>
+      <div>
+        <strong>ColabNet</strong>
+        <div class="muted">Social + Productividad</div>
+      </div>
+    </div>
+    <div>
+      <button data-nav="home" class="nav-btn active">Inicio</button>
+      <button data-nav="messages" class="nav-btn">Mensajes</button>
+      <button data-nav="profile" class="nav-btn">Perfil</button>
+      <button id="top-logout" class="nav-btn">Salir</button>
+    </div>
+  </div>
+</template>
+
+<!-- HOME -->
+<section id="screen-home" class="screen">
+  <div id="home-topbar"></div>
+  <div class="card">
+    <h2>Feed</h2>
+    <textarea id="home-post-text" placeholder="¿Qué estás pensando?"></textarea>
+    <div style="display:flex;gap:8px;margin-top:8px">
+      <label class="link" for="home-image">📷 Imagen</label>
+      <input id="home-image" type="file" hidden>
+      <button id="home-publish" class="btn">Publicar</button>
+    </div>
+    <div id="home-feed"></div>
+  </div>
+</section>
+
+<!-- MESSAGES -->
+<section id="screen-messages" class="screen">
+  <div id="messages-topbar"></div>
+  <div class="card">
+    <h2>Mensajes</h2>
+    <textarea id="msg-text" placeholder="Escribe un mensaje"></textarea>
+    <button id="send-msg" class="btn">Enviar</button>
+    <div id="messages-list"></div>
+  </div>
+</section>
+
+<!-- PROFILE -->
+<section id="screen-profile" class="screen">
+  <div id="profile-topbar"></div>
+  <div class="card">
+
+    <div id="auth-choices">
+      <button id="profile-open-login" class="btn">Iniciar sesión</button>
+      <button id="profile-open-register" class="btn" style="background:#16a34a">Crear cuenta</button>
+    </div>
+
+    <div id="profile-login" style="display:none">
+      <input id="p-username" placeholder="Usuario">
+      <input id="p-password" type="password" placeholder="Contraseña">
+      <button id="p-login-btn" class="btn">Entrar</button>
+      <button id="p-demo-btn" class="link">Usar demo</button>
+    </div>
+
+    <div id="profile-register" style="display:none">
+      <input id="p-reg-name" placeholder="Nombre completo">
+      <input id="p-reg-user" placeholder="Usuario">
+      <input id="p-reg-pass" type="password" placeholder="Contraseña">
+      <button id="p-register-btn" class="btn" style="background:#16a34a">Registrar</button>
+    </div>
+
+    <div id="profile-info" style="display:none">
+      <img id="profile-avatar-img" src="https://via.placeholder.com/120"
+           style="width:120px;height:120px;border-radius:50%">
+      <input type="file" id="profile-avatar-input" hidden>
+      <button id="edit-avatar-btn" class="btn">Editar foto</button>
+
+      <h3 id="profile-name"></h3>
+      <p id="profile-handle" class="muted"></p>
+
+      <button id="profile-logout" class="btn" style="background:#dc2626">
+        Cerrar sesión
+      </button>
+    </div>
+
+  </div>
+</section>
+
+<script>
+/* UTIL */
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2);
+const save=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
+const load=k=>JSON.parse(localStorage.getItem(k)||'null');
+const val=id=>document.getElementById(id)?.value.trim()||'';
+
+const fileToDataURL=f=>new Promise(r=>{
+  const fr=new FileReader();
+  fr.onload=()=>r(fr.result);
+  fr.readAsDataURL(f);
+});
+
+/* HASH */
+async function hashPassword(p){
+  const e=new TextEncoder().encode(p);
+  const h=await crypto.subtle.digest('SHA-256',e);
+  return [...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,'0')).join('');
+}
+
+/* STATE */
+const state={
+  currentUser:load('colab_user'),
+  users:load('colab_users')||{},
+  posts:load('colab_posts')||[]
+};
+
+/* DEMO */
+(async()=>{
+  if(!state.users.demo){
+    state.users.demo={
+      id:'demo',name:'Usuario Demo',handle:'demo',
+      passHash:await hashPassword('1234'),avatar:null
+    };
+    save('colab_users',state.users);
+  }
+})();
+
+/* NAV */
+function navigateTo(s){
+  document.querySelectorAll('.screen').forEach(x=>x.style.display='none');
+  document.getElementById('screen-'+s).style.display='block';
+  document.querySelectorAll('.nav-btn').forEach(b=>{
+    b.classList.toggle('active',b.dataset.nav===s);
+  });
+  if(s==='messages') renderMsgs();
+}
+
+/* TOPBAR */
+function mountTopbars(){
+  const t=document.getElementById('topbar-tpl');
+  ['home','messages','profile'].forEach(s=>{
+    document.getElementById(s+'-topbar')
+      .appendChild(t.content.cloneNode(true));
+  });
+  document.querySelectorAll('.nav-btn').forEach(b=>{
+    b.onclick=()=>navigateTo(b.dataset.nav);
+  });
+  document.querySelectorAll('#top-logout').forEach(b=>{
+    b.onclick=logout;
+  });
+}
+
+/* AUTH */
+function showAuth(v){
+  ['auth-choices','profile-login','profile-register','profile-info']
+    .forEach(i=>document.getElementById(i).style.display='none');
+  document.getElementById(v).style.display='block';
+}
+
+function logout(){
+  state.currentUser=null;
+  localStorage.removeItem('colab_user');
+  showAuth('auth-choices');
+  navigateTo('home');
+}
+
+/* LOGIN / REGISTER */
+document.getElementById('p-register-btn').onclick=async()=>{
+  const n=val('p-reg-name'),u=val('p-reg-user'),p=val('p-reg-pass');
+  if(!n||!u||!p) return alert('Completa todo');
+  if(state.users[u]) return alert('Usuario existe');
+  state.users[u]={id:u,name:n,handle:u,passHash:await hashPassword(p),avatar:null};
+  save('colab_users',state.users);
+  state.currentUser=state.users[u];
+  save('colab_user',state.currentUser);
+  showAuth('profile-info');renderProfile();navigateTo('home');
+};
+
+document.getElementById('p-login-btn').onclick=async()=>{
+  const u=val('p-username'),p=val('p-password');
+  if(!state.users[u]) return alert('No existe');
+  if(await hashPassword(p)!==state.users[u].passHash) return alert('Error');
+  state.currentUser=state.users[u];
+  save('colab_user',state.currentUser);
+  showAuth('profile-info');renderProfile();navigateTo('home');
+};
+
+document.getElementById('p-demo-btn').onclick=()=>{
+  state.currentUser=state.users.demo;
+  save('colab_user',state.currentUser);
+  showAuth('profile-info');renderProfile();
+};
+
+/* FEED */
+function renderFeed(){
+  const f=document.getElementById('home-feed');f.innerHTML='';
+  state.posts.sort((a,b)=>new Date(b.time)-new Date(a.time)).forEach(p=>{
+    const mine=state.currentUser&&p.user===state.currentUser.id;
+    const d=document.createElement('div');d.className='post';
+    d.innerHTML=`
+      <strong>${p.name}</strong>
+      <div class="muted">${new Date(p.time).toLocaleString()}</div>
+      <p contenteditable="${mine}" class="post-text">${p.text||''}</p>
+      ${p.img?`<img src="${p.img}">`:''}
+      <div>
+        <button class="link repost">🔁 Repost</button>
+        ${mine?'<button class="link del">🗑️ Borrar</button>':''}
+      </div>
+    `;
+    d.querySelector('.repost').onclick=()=>{
+      state.posts.push({...p,id:uid(),user:state.currentUser.id,name:state.currentUser.name,time:new Date()});
+      save('colab_posts',state.posts);renderFeed();
+    };
+    d.querySelector('.del')?.addEventListener('click',()=>{
+      state.posts=state.posts.filter(x=>x.id!==p.id);
+      save('colab_posts',state.posts);renderFeed();
+    });
+    d.querySelector('.post-text').onblur=e=>{
+      p.text=e.target.innerText;
+      save('colab_posts',state.posts);
+    };
+    f.appendChild(d);
+  });
+}
+
+document.getElementById('home-publish').onclick=async()=>{
+  if(!state.currentUser) return alert('Inicia sesión');
+  const t=val('home-post-text');
+  const f=document.getElementById('home-image').files[0];
+  const img=f?await fileToDataURL(f):null;
+  if(!t&&!img) return alert('Vacío');
+  state.posts.push({id:uid(),user:state.currentUser.id,name:state.currentUser.name,text:t,img,time:new Date()});
+  save('colab_posts',state.posts);
+  renderFeed();
+};
+
+/* PROFILE */
+function renderProfile(){
+  const u=state.currentUser;
+  document.getElementById('profile-name').innerText=u.name;
+  document.getElementById('profile-handle').innerText='@'+u.handle;
+  document.getElementById('profile-avatar-img').src=u.avatar||'https://via.placeholder.com/120';
+}
+
+document.getElementById('profile-avatar-input').onchange=async e=>{
+  const img=await fileToDataURL(e.target.files[0]);
+  state.currentUser.avatar=img;
+  state.users[state.currentUser.id].avatar=img;
+  save('colab_users',state.users);
+  save('colab_user',state.currentUser);
+  renderProfile();
+};
+document.getElementById('edit-avatar-btn').onclick=()=>document.getElementById('profile-avatar-input').click();
+document.getElementById('profile-open-login').onclick=()=>showAuth('profile-login');
+document.getElementById('profile-open-register').onclick=()=>showAuth('profile-register');
+document.getElementById('profile-logout').onclick=logout;
+
+/* MESSAGES */
+const users=Object.values(state.users);
+const currentUser=state.currentUser?.id;
+let activeChat=null;
+let messages=load('colab_messages')||{};
+function renderMsgs(){
+  const ml=document.getElementById('messages-list');ml.innerHTML='';
+  users.forEach(u=>{
+    if(u.id===currentUser) return;
+    const d=document.createElement('div');
+    d.className='user';
+    d.innerText=u.name;
+    d.onclick=()=>{
+      activeChat=u.id;renderChat();
+    };
+    ml.appendChild(d);
+  });
+  renderChat();
+}
+
+
+/* INIT */
+mountTopbars();
+navigateTo('home');
+renderFeed();
+state.currentUser?(showAuth('profile-info'),renderProfile()):showAuth('auth-choices');
+/* =========================
+   MENSAJERÍA COMPLETA
+========================= */
+
+function chatKey(a,b){
+  return `chat_${a}_${b}`;
+}
+
+function getChat(a,b){
+  return load(chatKey(a,b)) || [];
+}
+
+function saveChat(a,b,msgs){
+  save(chatKey(a,b),msgs);
+}
+
+function renderChat(){
+  const box=document.getElementById('messages-list');
+  box.innerHTML='';
+  if(!activeChat) return;
+
+  const a=getChat(state.currentUser.id,activeChat);
+  const b=getChat(activeChat,state.currentUser.id);
+
+  [...a,...b]
+    .sort((x,y)=>x.time-y.time)
+    .forEach(m=>{
+      const d=document.createElement('div');
+      d.style.margin='6px 0';
+      d.style.textAlign=m.from===state.currentUser.id?'right':'left';
+      d.innerHTML=`
+        <div style="
+          display:inline-block;
+          background:${m.from===state.currentUser.id?'#2563eb':'#1e293b'};
+          padding:8px 12px;
+          border-radius:12px;
+          max-width:80%;
+        ">
+          ${m.text}
+          ${
+            m.from===state.currentUser.id
+            ? `<button style="background:none;border:none;color:white;cursor:pointer"
+                 onclick="deleteMsg('${m.id}','${activeChat}')">🗑</button>`
+            : ''
+          }
+        </div>
+      `;
+      box.appendChild(d);
+    });
+
+  box.scrollTop=box.scrollHeight;
+}
+
+document.getElementById('send-msg').onclick=()=>{
+  if(!state.currentUser) return alert('Inicia sesión');
+  if(!activeChat) return alert('Selecciona un usuario');
+
+  const text=val('msg-text');
+  if(!text) return;
+
+  const msgs=getChat(state.currentUser.id,activeChat);
+  msgs.push({
+    id:uid(),
+    from:state.currentUser.id,
+    text,
+    time:Date.now()
+  });
+
+  saveChat(state.currentUser.id,activeChat,msgs);
+  document.getElementById('msg-text').value='';
+  renderChat();
+};
+
+function deleteMsg(id,other){
+  let msgs=getChat(state.currentUser.id,other);
+  msgs=msgs.filter(m=>m.id!==id);
+  saveChat(state.currentUser.id,other,msgs);
+  renderChat();
+}
+
+</script>
+
+</body>
+</html>
